@@ -38,8 +38,8 @@ TEST_F(Mhz19Test, GetsCarbonDioxideWhenReady) {
     InSequence s;
     EXPECT_CALL(*arduino, millis())
         .WillOnce(Return(MHZ19_PREHEATING_DURATION + 100));
+    EXPECT_CALL(serial, available()).WillOnce(Return(0));   // flush: empty
     EXPECT_CALL(serial, write(Mhz19::CommandRead, Mhz19::PacketLength));
-    EXPECT_CALL(serial, available()).WillOnce(Return(Mhz19::PacketLength));
     EXPECT_CALL(serial, readBytes(_, Mhz19::PacketLength))
         .WillOnce(Invoke([&](uint8_t* packet, size_t length) {
           packet[0] = 0xFF;
@@ -66,8 +66,9 @@ TEST_F(Mhz19Test, GetsCarbonDioxideWhenNotReady) {
 TEST_F(Mhz19Test, GetsCarbonDioxideWhenUnavailableBytes) {
   EXPECT_CALL(*arduino, millis())
       .WillOnce(Return(MHZ19_PREHEATING_DURATION + 100));
+  EXPECT_CALL(serial, available()).WillOnce(Return(0));   // flush: empty
   EXPECT_CALL(serial, write(Mhz19::CommandRead, Mhz19::PacketLength));
-  EXPECT_CALL(serial, available()).WillOnce(Return(0));
+  EXPECT_CALL(serial, readBytes(_, Mhz19::PacketLength)).WillOnce(Return(0));
 
   EXPECT_EQ(sensor.getCarbonDioxide(), -1);
 }
@@ -77,8 +78,8 @@ TEST_F(Mhz19Test, GetsCarbonDioxideWhenCorruptedStartingByte) {
     InSequence s;
     EXPECT_CALL(*arduino, millis())
         .WillOnce(Return(MHZ19_PREHEATING_DURATION + 100));
+    EXPECT_CALL(serial, available()).WillOnce(Return(0));   // flush: empty
     EXPECT_CALL(serial, write(Mhz19::CommandRead, Mhz19::PacketLength));
-    EXPECT_CALL(serial, available()).WillOnce(Return(Mhz19::PacketLength));
     EXPECT_CALL(serial, readBytes(_, Mhz19::PacketLength))
         .WillOnce(Invoke([&](uint8_t* packet, size_t length) {
           packet[0] = 0;
@@ -94,8 +95,8 @@ TEST_F(Mhz19Test, GetsCarbonDioxideWhenCorruptedCommandByte) {
     InSequence s;
     EXPECT_CALL(*arduino, millis())
         .WillOnce(Return(MHZ19_PREHEATING_DURATION + 100));
+    EXPECT_CALL(serial, available()).WillOnce(Return(0));   // flush: empty
     EXPECT_CALL(serial, write(Mhz19::CommandRead, Mhz19::PacketLength));
-    EXPECT_CALL(serial, available()).WillOnce(Return(Mhz19::PacketLength));
     EXPECT_CALL(serial, readBytes(_, Mhz19::PacketLength))
         .WillOnce(Invoke([&](uint8_t* packet, size_t length) {
           packet[0] = 0xFF;
@@ -112,8 +113,8 @@ TEST_F(Mhz19Test, GetsCarbonDioxideWhenWrongChecksum) {
     InSequence s;
     EXPECT_CALL(*arduino, millis())
         .WillOnce(Return(MHZ19_PREHEATING_DURATION + 100));
+    EXPECT_CALL(serial, available()).WillOnce(Return(0));   // flush: empty
     EXPECT_CALL(serial, write(Mhz19::CommandRead, Mhz19::PacketLength));
-    EXPECT_CALL(serial, available()).WillOnce(Return(Mhz19::PacketLength));
     EXPECT_CALL(serial, readBytes(_, Mhz19::PacketLength))
         .WillOnce(Invoke([&](uint8_t* packet, size_t length) {
           packet[0] = 0xFF;
@@ -196,6 +197,7 @@ TEST_F(Mhz19Test, CalculatesPacketCheckSum) {
 TEST_F(Mhz19Test, SendsCommand) {
   {
     InSequence s;
+    EXPECT_CALL(serial, available()).WillOnce(Return(0));   // flush: empty
     EXPECT_CALL(serial, write(Mhz19::CommandRead, Mhz19::PacketLength));
     EXPECT_CALL(serial, readBytes(_, Mhz19::PacketLength))
         .WillOnce(Invoke([&](uint8_t* packet, size_t length) {
@@ -218,6 +220,7 @@ TEST_F(Mhz19Test, SendsCommand) {
 TEST_F(Mhz19Test, SendsCommandWhenCorruptedStartingByte) {
   {
     InSequence s;
+    EXPECT_CALL(serial, available()).WillOnce(Return(0));   // flush: empty
     EXPECT_CALL(serial,
                 write(Mhz19::CommandCalibrateToZeroPoint, Mhz19::PacketLength));
     EXPECT_CALL(serial, readBytes(_, Mhz19::PacketLength))
@@ -233,6 +236,7 @@ TEST_F(Mhz19Test, SendsCommandWhenCorruptedStartingByte) {
 TEST_F(Mhz19Test, SendsCommandWhenCorruptedCommandByte) {
   {
     InSequence s;
+    EXPECT_CALL(serial, available()).WillOnce(Return(0));   // flush: empty
     EXPECT_CALL(serial, write(Mhz19::CommandEnableAutoBaseCalibration,
                               Mhz19::PacketLength));
     EXPECT_CALL(serial, readBytes(_, Mhz19::PacketLength))
@@ -249,6 +253,7 @@ TEST_F(Mhz19Test, SendsCommandWhenCorruptedCommandByte) {
 TEST_F(Mhz19Test, ReadsPacketWhenWrongChecksum) {
   {
     InSequence s;
+    EXPECT_CALL(serial, available()).WillOnce(Return(0));   // flush: empty
     EXPECT_CALL(serial, write(Mhz19::CommandDisableAutoBaseCalibration,
                               Mhz19::PacketLength));
     EXPECT_CALL(serial, readBytes(_, Mhz19::PacketLength))

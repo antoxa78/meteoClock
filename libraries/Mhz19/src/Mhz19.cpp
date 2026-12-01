@@ -42,19 +42,13 @@ int Mhz19::getCarbonDioxide() const {
     return carbonDioxide;
   }
 
+  while (serial_->available()) serial_->read();   // drop a stale/partial reply
+
   uint8_t response[PacketLength];
   serial_->write(CommandRead, PacketLength);
 
-  // Wait for the sensor's reply before reading it. Without this, the
-  // immediate available() check often misses the response (Nano + SoftwareSerial).
-  unsigned long start = millis();
-  while (!serial_->available() && (millis() - start) < 200) {
-    delay(1);
-  }
-
-  if (serial_->available()) {
-    serial_->readBytes(response, PacketLength);
-
+  // readBytes() itself waits for the reply (Stream timeout, see firmware).
+  if (serial_->readBytes(response, PacketLength) == PacketLength) {
     auto checkSum = calculatePacketCheckSum(response);
     if (response[0] == 0xFF && response[1] == CommandRead[2] &&
         response[8] == checkSum) {
@@ -123,8 +117,11 @@ bool Mhz19::sendCommand(const uint8_t* command) const {
 
   uint8_t response[PacketLength];
 
+  while (serial_->available()) serial_->read();   // drop a stale/partial reply
   serial_->write(command, PacketLength);
-  serial_->readBytes(response, PacketLength);
+  if (serial_->readBytes(response, PacketLength) != PacketLength) {
+    return false;
+  }
 
   auto checkSum = calculatePacketCheckSum(response);
   if (response[0] != 0xFF || response[1] != command[2] ||
