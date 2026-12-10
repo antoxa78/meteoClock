@@ -6,8 +6,8 @@
   board core or Timer2 is the problem.
 
   Upload, open Serial Monitor at 9600, listen and note the loudest frequency.
-  Then re-upload firmware/meteoClock_v2.0 and select that frequency in
-  Setup Menu -> Buzzer Freq (or tell me which one and I'll change the default).
+  Then re-upload firmware/meteoClock_v2.33 and set BUZZER_FREQ_IDX in the
+  sketch to the matching MIDI note (there is no Buzzer Freq menu item in v2.33).
 */
 
 const uint8_t BUZZER_PIN = 8;

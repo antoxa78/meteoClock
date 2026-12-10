@@ -76,9 +76,9 @@ void RTC_I2C::write_register(uint8_t reg, uint8_t val) {
 */
 /**************************************************************************/
 uint8_t RTC_I2C::read_register(uint8_t reg) {
-  uint8_t buffer[1];
+  uint8_t buffer[1] = {0};
   i2c_dev->write(&reg, 1);
-  i2c_dev->read(buffer, 1);
+  if (!i2c_dev->read(buffer, 1)) return 0;
   return buffer[0];
 }
 
