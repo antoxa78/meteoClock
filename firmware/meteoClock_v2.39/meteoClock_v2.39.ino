@@ -27,7 +27,92 @@
   - Возвращаем RESET_CLOCK 0 и прошиваемся ещё раз
 */
 
-/* Версия 2.33 (исправления и упрощение главного экрана)
+/* Версия 2.39 (watchdog и защита EEPROM)
+  - Watchdog 8 с: при зависании loop() плата автоматически перезагружается
+  - EEPROM v19: контрольная сумма блока настроек и резервная копия
+    в адресах 32..55; при повреждении основной копии загружается резервная
+  - Сохранение сначала пишет резервную копию, затем основную
+  - Для EEPROM версий <18 выбор сигнала сбрасывается на стандартный,
+    остальные настройки читаются как раньше
+  - Flash 30 658 байт (99%), RAM 918 (для 2004), свободно 62 байта
+    Для 1602 — 28 682 байта, RAM 886
+    RESET_CLOCK 1 — 29 134 байта, RAM 892
+    START_BIG_CLOCK 0 — 30 708 байт, RAM 918 (свободно 12 байт)
+    LED_MODE 1 — 30 708 байт; BUZZER_BRIDGE 1 — 30 694 байта
+
+  Версия 2.38 (тона 18/19 около 2 кГц)
+  - Double beep (18) переведён на B6 (~1976 Гц)
+  - Triple beep (19) переведён на C#7 (~2217 Гц)
+  - Частоты около 2 кГц выбраны по просьбе: на этом зуммере они звучат
+    громче, чем прежние D8/G8
+  - Остальное как в v2.37: короткие сигналы, EEPROM 18 и превью Chime
+    без полной перерисовки экрана
+  - Flash 30 624 байта (99%), RAM 918 (для 2004), свободно 96 байт
+    Для 1602 — 28 652 байта, RAM 886
+    RESET_CLOCK 1 — 29 110 байт, RAM 892
+    START_BIG_CLOCK 0 — 30 692 байта, RAM 918 (свободно 28 байт)
+    LED_MODE 1 — 30 674 байта; BUZZER_BRIDGE 1 — 30 660 байт
+
+  Версия 2.37 (тона коротких сигналов)
+  - Double beep (18) переведён с B7 (3951 Гц) на D8 (4699 Гц)
+  - Triple beep (19) переведён с B7 (3951 Гц) на G8 (6272 Гц)
+  - Остальное как в v2.36: короткие сигналы 19-21, EEPROM 18 и превью
+    Chime без полной перерисовки экрана
+  - Flash 30 624 байта (99%), RAM 918 (для 2004), свободно 96 байт
+    Для 1602 — 28 652 байта, RAM 886
+    RESET_CLOCK 1 — 29 110 байт, RAM 892
+    START_BIG_CLOCK 0 — 30 692 байта, RAM 918 (свободно 28 байт)
+    LED_MODE 1 — 30 674 байта; BUZZER_BRIDGE 1 — 30 660 байт
+
+  Версия 2.36 (короткие сигналы)
+  - Добавлены сигналы 19 Triple beep (~0,3 с), 20 Coin (~0,5 с) и
+    21 Bird chirp (~0,3 с); Random теперь 22, всего 22 сигнала 0..21
+  - Черновые 20 Rising arpeggio и 23 Water drop удалены до релиза
+  - EEPROM-версия 18: Random из v2.35 (19) переводится в 22; сохранения
+    черновика v2.36 (ver 17) переводятся на новую нумерацию, удалённые
+    сигналы откатываются на предыдущий
+  - Остальное как в v2.35: удалены старые 4/8/13/21, проверка ABC/диапазона
+    MH-Z19 и неблокирующее превью Chime
+  - У коротких сигналов 18–21 добавлен спад громкости, у Coin разделены удар
+    и звон; превью Chime обновляет только строку значения, поэтому полная
+    перерисовка экрана больше не обрезает короткие ноты
+  - Flash 30 624 байта (99%), RAM 918 (для 2004), свободно 96 байт
+    Для 1602 — 28 652 байта, RAM 886
+    RESET_CLOCK 1 — 29 110 байт, RAM 892
+    START_BIG_CLOCK 0 — 30 692 байта, RAM 918 (свободно 28 байт)
+    LED_MODE 1 — 30 674 байта; BUZZER_BRIDGE 1 — 30 660 байт
+
+  Версия 2.35 (набор сигналов)
+  - Удалены сигналы 4 (wide leap), 8 (Westminster full), 13 (Morning Mood)
+    и 21 (Ta-da); оставшиеся перенумерованы 0..18, Random теперь 19
+  - EEPROM-версия 16: старые 0..22 и Random 23 переводятся в новую нумерацию;
+    удалённый сигнал откатывается на предыдущий
+  - Остальное как в v2.34: проверка ABC/диапазона MH-Z19 и неблокирующее
+    превью Chime с сохранением первой ноты
+  - Flash 30 568 байт (99%), RAM 918 (для 2004), свободно 152 байта
+    Для 1602 — 28 596 байт, RAM 886
+    RESET_CLOCK 1 — 29 088 байт, RAM 892
+    START_BIG_CLOCK 0 — 30 634 байта, RAM 918 (свободно 86 байт)
+    LED_MODE 1 — 30 618 байт; BUZZER_BRIDGE 1 — 30 604 байта
+
+  Версия 2.34 (настройка MH-Z19 и превью Chime)
+  - Команды отключения ABC и диапазона 5000 ppm проверяются по ответу
+    датчика и повторяются после удачного чтения: холодный старт больше не
+    оставляет автоматическую калибровку включённой, показания не занижаются
+  - Если показания уже занижены, это останавливает дрейф, но не поднимает
+    шкалу: нужна калибровка нуля в воздухе около 400 ppm
+  - Превью в редакторе Chime больше не блокирует кнопку: 1x/2x сразу
+    переключают на следующий/предыдущий сигнал, не дожидаясь конца мелодии
+  - Первый шаг превью запускается сразу, до перерисовки меню: короткие
+    сигналы больше не теряют первую ноту (Double beep 22 снова из двух бипов)
+  - Остальное как в v2.33; EEPROM остаётся версией 15
+  - Flash 30 638 байт (99%), RAM 918 (для 2004), свободно 82 байта
+    Для 1602 — 28 666 байт, RAM 886
+    RESET_CLOCK 1 — 29 044 байта, RAM 892
+    START_BIG_CLOCK 0 — 30 708 байт, RAM 918 (свободно 12 байт)
+    LED_MODE 1 — 30 688 байт; BUZZER_BRIDGE 1 — 30 674 байта
+
+  Версия 2.33 (исправления и упрощение главного экрана)
   - Удалён крупный экран давления (экономия 142 байта на 2004, 82 на 1602):
     давление остаётся в мелкой строке, статистике и LED Mode
   - Исправлена крупная температура 0..9.9 (без ведущего нуля) и
@@ -387,8 +472,8 @@
 #define ALARM_HOUR_DEFAULT 7
 #define ALARM_MIN_DEFAULT 0
 #define CHIME_SOUND_DEFAULT 0    // 0 = "дин-дон" (бывший вариант 1)
-#define CHIME_MODE_COUNT 23      // число вариантов в таблице chimePatterns
-#define CHIME_RANDOM CHIME_MODE_COUNT  // псевдоиндекс режима Random
+#define CHIME_MODE_COUNT 22      // число вариантов в таблице chimePatterns (0..21)
+#define CHIME_RANDOM CHIME_MODE_COUNT  // псевдоиндекс режима Random (22)
 #define STARTUP_CHIME 3        // при запуске играет старый модем
 
 // управление яркостью
@@ -437,6 +522,7 @@ byte LED_BRIGHT = 10;         // при отсутствии сохранени�
 byte LEDType = 0;         //  при отсутствии сохранения в EEPROM: 0 - СО2, 1 - Влажность, 2 - Температура, 3 - Давление
 
 #include <EEPROM.h>
+#include <avr/wdt.h>
 #include <math.h>
 
 // EEPROM layout (v2.0+; addresses 0..13 совместимы с v1.9)
@@ -450,9 +536,12 @@ byte LEDType = 0;         //  при отсутствии сохранения �
 #define EE_ALARM_MIN 19
 #define EE_FLAGS 20           // bit0 - будильник, bit1 - почасовой сигнал, bit2 - нет писка CO2
 #define EE_VERSION 21
-#define EE_CHIME_SOUND 22     // выбранный вариант почасового сигнала (0..22; 23 = Random)
+#define EE_CHIME_SOUND 22     // выбранный вариант почасового сигнала (0..21; 22 = Random)
+#define EE_CHECKSUM 23        // сумма байтов 0..22
+#define EE_BACKUP 32          // резервная копия блока 0..23
+#define EE_BLOCK_SIZE 24
 #define EE_MAGIC_VALUE 124
-#define EE_VERSION_VALUE 15
+#define EE_VERSION_VALUE 19
 #define FLAG_ALARM 1
 #define FLAG_CHIME 2
 #define FLAG_NO_CO2_BEEP 4    // bit2: предупреждающий писк CO2 отключён
@@ -467,8 +556,8 @@ byte alarmEditH = 0, alarmEditM = 0;             // временные часы/
 byte alarmField = 0;                             // 0=часы, 1=минуты, 2=ON/OFF
 int16_t alarmEnabled = 0;
 int16_t chimeEnabled = 0;
-int16_t chimeSound = CHIME_SOUND_DEFAULT;        // выбранный вариант сигнала (0..22 или CHIME_RANDOM)
-int16_t chimeSel = 0;                            // редактор Chime: 0=OFF, 1..23 = сигнал 0..22, 24 = Random
+int16_t chimeSound = CHIME_SOUND_DEFAULT;        // выбранный вариант сигнала (0..21 или CHIME_RANDOM)
+int16_t chimeSel = 0;                            // редактор Chime: 0=OFF, 1..22 = сигнал 0..21, 23 = Random
 uint16_t rngState = 0xACE1;                      // состояние генератора для Chime → Random
 byte buzzerPlayIdx = BUZZER_FREQ_IDX;            // текущая нота MIDI (будильник/сигнал)
 
@@ -554,6 +643,7 @@ byte dispHum;
 int dispPres;
 int dispCO2 = -1;
 boolean co2Gate = true;              // true = показывать "---" (прогрев/ошибка/перегрузка)
+boolean co2CfgOk = false;            // ABC выключен и диапазон 5000 ppm подтверждены датчиком
 #define CO2_WARMUP_MS 300000UL       // 5 минут прогрева после включения
 
 // computed weather values
@@ -1065,9 +1155,9 @@ void setup() {
   lcd.clear();
   lcdReady = true;
 #if (DISPLAY_TYPE == 1)
-  lcd.setCursor(2, 1); lcd.print(F("MeteoClock 2.33"));
+  lcd.setCursor(2, 1); lcd.print(F("MeteoClock 2.39"));
 #else
-  lcd.setCursor(0, 0); lcd.print(F("v2.33"));
+  lcd.setCursor(0, 0); lcd.print(F("v2.39"));
 #endif
   setLED();                           // применить сохранённую яркость
 #if (RESET_CLOCK == 0)
@@ -1090,8 +1180,7 @@ void setup() {
   co2Serial.begin(9600);
   co2Serial.setTimeout(200);          // не ждать ответ датчика секундами
   mhz19.begin(&co2Serial);
-  mhz19.disableAutoBaseCalibration();
-  mhz19.setMeasuringRange(Mhz19MeasuringRange::Ppm_5000);  // иначе датчик может «замереть» на 2000 ppm
+  // ABC и диапазон 5000 ppm выставляются в readSensors() после ответа датчика
   int co2ppm = mhz19.getCarbonDioxide();
   delay(500);
   co2ppm = mhz19.getCarbonDioxide();
@@ -1157,8 +1246,7 @@ void setup() {
   co2Serial.begin(9600);
   co2Serial.setTimeout(200);          // не ждать ответ датчика секундами
   mhz19.begin(&co2Serial);
-  mhz19.disableAutoBaseCalibration();
-  mhz19.setMeasuringRange(Mhz19MeasuringRange::Ppm_5000);  // иначе датчик может «замереть» на 2000 ppm
+  // ABC и диапазон 5000 ppm выставляются в readSensors() после ответа датчика
 #endif
   // rtc.begin() уже вызван выше — повторный вызов не нужен
   bme.begin(BME280_ADDR, &Wire);
@@ -1196,9 +1284,11 @@ void setup() {
   clockTimerD = millis();             // первый clockTick — через 500 мс, а не сразу
 
   Serial.println(F("READY"));           // инициализация завершена, можно присылать время
+  wdt_enable(WDTO_8S);                  // сторожевой таймер: сброс при зависании loop()
 }
 
 void loop() {
+  wdt_reset();                                        // кормим watchdog
   serialTick();                                       // приём команд установки времени с ПК (с)НР
   tickBuzzer();                                       // будильник / почасовой сигнал
   if (testTimer(brightTimerD, brightTimer)) checkBrightness();  // яркость

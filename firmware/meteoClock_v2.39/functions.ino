@@ -7,7 +7,6 @@ void playChimePreview(byte target);
 #if (RESET_CLOCK == 0)
 uint8_t randomChime();
 #endif
-void playRandomChime();
 void setLEDcolor(byte color);
 void drawEditValueLine();
 
@@ -135,8 +134,32 @@ void applyTempOffset() {
   bme.setTemperatureCompensation(tempOffset / 10.0);
 }
 
+// Сумма байтов блока 0..EE_CHECKSUM-1; хранится в EE_CHECKSUM.
+static byte eeSum(byte base) {
+  byte sum = 0;
+  for (byte i = 0; i < EE_CHECKSUM; i++) sum += EEPROM.read(base + i);
+  return sum;
+}
+
 void loadSettings() {
-  if (EEPROM.read(EE_MAGIC) != EE_MAGIC_VALUE) return;
+  byte base = 0;
+  byte ver = EEPROM.read(EE_VERSION);
+  boolean recover = false;
+
+  if (EEPROM.read(EE_MAGIC) != EE_MAGIC_VALUE) recover = true;
+  else if (ver >= 19 &&
+           (ver > EE_VERSION_VALUE || eeSum(0) != EEPROM.read(EE_CHECKSUM)))
+    recover = true;
+
+  if (recover) {
+    if (EEPROM.read(EE_BACKUP) != EE_MAGIC_VALUE ||
+        EEPROM.read(EE_BACKUP + EE_VERSION) != EE_VERSION_VALUE ||
+        eeSum(EE_BACKUP) != EEPROM.read(EE_BACKUP + EE_CHECKSUM)) return;
+    base = EE_BACKUP;
+    ver = EEPROM.read(base + EE_VERSION);
+  }
+
+  if (EEPROM.read(base + EE_MAGIC) != EE_MAGIC_VALUE) return;
 
   // Поля, совместимые с v1.9. Последний экран читаем только при START_BIG_CLOCK 0.
   byte v;
@@ -152,73 +175,64 @@ void loadSettings() {
 #else
   static const uint8_t screenMap[9] PROGMEM = {0, 1, 2, 4, 4, 7, 7, 7, 8};
 #endif
-  v = EEPROM.read(EE_MODE0);
+  v = EEPROM.read(base + EE_MODE0);
   if (v <= 8) mode0scr = pgm_read_byte(&screenMap[v]);
 
-  bigDig = EEPROM.read(EE_BIGDIG) != 0;
+  bigDig = EEPROM.read(base + EE_BIGDIG) != 0;
 #endif
 
-  v = EEPROM.read(EE_LED_BRIGHT);
+  v = EEPROM.read(base + EE_LED_BRIGHT);
   if (v <= 11) LED_BRIGHT = v;
-  v = EEPROM.read(EE_LED_TYPE);
+  v = EEPROM.read(base + EE_LED_TYPE);
   if (v <= 3) LEDType = v;
   else if (v == 4) LEDType = 3;          // v1.9: 4 = давление, теперь 3
 
   // Новые поля читаем только если они были сохранены v2.0+.
   // Иначе в EEPROM v1.9 там лежат 0xFF, которые выглядели бы как -1/-1%.
-  byte ver = EEPROM.read(EE_VERSION);
   if (ver < 2 || ver > EE_VERSION_VALUE) return;
 
-  int8_t t = (int8_t)EEPROM.read(EE_HUM_OFF);
+  int8_t t = (int8_t)EEPROM.read(base + EE_HUM_OFF);
   if (t >= -20 && t <= 20) humOffset = t;
 
-  v = EEPROM.read(EE_ALARM_HOUR);
+  v = EEPROM.read(base + EE_ALARM_HOUR);
   if (v <= 23) alarmHour = v;
-  v = EEPROM.read(EE_ALARM_MIN);
+  v = EEPROM.read(base + EE_ALARM_MIN);
   if (v <= 59) alarmMin = v;
 
-  v = EEPROM.read(EE_FLAGS);
+  v = EEPROM.read(base + EE_FLAGS);
   alarmEnabled = (v & FLAG_ALARM) ? 1 : 0;
   chimeEnabled = (v & FLAG_CHIME) ? 1 : 0;
   co2BeepEnabled = !(v & FLAG_NO_CO2_BEEP);
 
-  v = EEPROM.read(EE_CHIME_SOUND);
-  if (ver < 12) {                    // нумерация сигналов изменилась
-    boolean wasRandom = false;
-    if (ver < 4 && v == 13) wasRandom = true;   // в v2.18 значение 13 означало Random
-    if (ver < 5 && v == 17) wasRandom = true;   // в v2.21 значение 17 означало Random
-    if (ver < 6 && v == 19) wasRandom = true;   // в v2.21 (без Morning/Carol) 19 = Random
-    if (ver < 8 && v == 21) wasRandom = true;   // в v2.22 значение 21 означало Random
-    if (ver == 8 && (v == 18 || v == 19)) wasRandom = true;  // в v2.23 18/19 = Random
-    if (ver == 9 && v == 20) wasRandom = true;  // в v2.23 (ver 9) 20 = Random
-    if (ver == 10 && v == 22) wasRandom = true; // в v2.24 (ver 10) 22 = Random
-    if (ver == 11 && v == 23) wasRandom = true; // в v2.25–v2.28 (ver 11) 23 = Random
-    v = wasRandom ? 23 : CHIME_SOUND_DEFAULT;   // сначала к нумерации v2.32–v2.34
-  }
-  else if (ver == 12 && v == 20) v = 23;  // в v2.29 (ver 12) 20 = Random
-  else if (ver == 13 && v > 20 && v < 23) v--;  // в v2.30 удалён сигнал 21
-  else if (ver == 14 && v == 22) v = 23;  // в v2.31 (ver 14) 22 = Random
-  if (ver <= 15)                          // в v2.35 удалены 4, 8, 13 и 21
-    v -= (v >= 4) + (v >= 8) + (v >= 13) + (v >= 21);
+  v = EEPROM.read(base + EE_CHIME_SOUND);
+  if (ver < 18) v = CHIME_SOUND_DEFAULT;
   if (v <= CHIME_RANDOM) chimeSound = v;
+
+  if (ver < EE_VERSION_VALUE && base == 0) saveSettings();  // миграция на v19 + резервная копия
+}
+
+static void saveBlock(byte base) {
+  EEPROM.update(base + EE_MAGIC, EE_MAGIC_VALUE);
+#if (START_BIG_CLOCK == 0)
+  EEPROM.update(base + EE_MODE0, mode0scr);
+  EEPROM.update(base + EE_BIGDIG, bigDig ? 1 : 0);
+#endif
+  EEPROM.update(base + EE_LED_BRIGHT, LED_BRIGHT);
+  EEPROM.update(base + EE_LED_TYPE, LEDType);
+  EEPROM.update(base + EE_HUM_OFF, (uint8_t)humOffset);
+  EEPROM.update(base + EE_ALARM_HOUR, (uint8_t)alarmHour);
+  EEPROM.update(base + EE_ALARM_MIN, (uint8_t)alarmMin);
+  byte flags = (alarmEnabled ? FLAG_ALARM : 0) | (chimeEnabled ? FLAG_CHIME : 0);
+  if (!co2BeepEnabled) flags |= FLAG_NO_CO2_BEEP;
+  EEPROM.update(base + EE_FLAGS, flags);
+  EEPROM.update(base + EE_CHIME_SOUND, (uint8_t)chimeSound);
+  EEPROM.update(base + EE_VERSION, EE_VERSION_VALUE);
+  EEPROM.update(base + EE_CHECKSUM, eeSum(base));
 }
 
 void saveSettings() {
-  EEPROM.update(EE_MAGIC, EE_MAGIC_VALUE);
-#if (START_BIG_CLOCK == 0)
-  EEPROM.update(EE_MODE0, mode0scr);
-  EEPROM.update(EE_BIGDIG, bigDig ? 1 : 0);
-#endif
-  EEPROM.update(EE_LED_BRIGHT, LED_BRIGHT);
-  EEPROM.update(EE_LED_TYPE, LEDType);
-  EEPROM.update(EE_HUM_OFF, (uint8_t)humOffset);
-  EEPROM.update(EE_ALARM_HOUR, (uint8_t)alarmHour);
-  EEPROM.update(EE_ALARM_MIN, (uint8_t)alarmMin);
-  byte flags = (alarmEnabled ? FLAG_ALARM : 0) | (chimeEnabled ? FLAG_CHIME : 0);
-  if (!co2BeepEnabled) flags |= FLAG_NO_CO2_BEEP;
-  EEPROM.update(EE_FLAGS, flags);
-  EEPROM.update(EE_CHIME_SOUND, (uint8_t)chimeSound);
-  EEPROM.update(EE_VERSION, EE_VERSION_VALUE);
+  saveBlock(EE_BACKUP);   // сначала резервная копия
+  saveBlock(0);
 }
 
 void printTwoDigits(int v) {
@@ -400,8 +414,12 @@ void editApply(int16_t delta) {
   drawEditValueLine();          // сначала показать номер, затем запустить неблокирующее превью
   if (!alarmActive) {
     if (chimeEnabled) {
-      if (chimeSound == CHIME_RANDOM) playRandomChime();       // превью случайного варианта
-      else playChimePreview((byte)chimeSound);                 // превью выбранного варианта
+#if (RESET_CLOCK == 0)
+      if (chimeSound == CHIME_RANDOM) playChimePreview(randomChime());  // случайное превью
+      else playChimePreview((byte)chimeSound);
+#else
+      playChimePreview((byte)chimeSound);
+#endif
     } else {
       buzzerOff();
     }
@@ -663,8 +681,15 @@ static const ChimeStep chimePatterns[] PROGMEM = {
   {CT_VOICE, 12},
   {nC8, 50}, {nG7, 30},
   {CT_END, 0}, // 17 Sonar ping
-  {nB7, 9}, {CT_REST, 6}, {nB7, 9},
-  {CT_END, 0}, // 18 Double beep (~0.24 s)
+  {CT_VOICE, 3}, {nB6, 9}, {CT_REST, 6}, {nB6, 9},
+  {CT_END, 0}, // 18 Double beep (~0.24 s, B6 ~1976 Hz)
+  {CT_VOICE, 3}, {nCs7, 7}, {CT_REST, 6}, {nCs7, 7}, {CT_REST, 6}, {nCs7, 7},
+  {CT_END, 0}, // 19 Triple beep (~0.33 s, C#7 ~2217 Hz)
+  {CT_VOICE, 4}, {nB6, 8}, {CT_REST, 1}, {CT_VOICE, 8}, {nE7, 40},
+  {CT_END, 0}, // 20 Coin (~0.5 s)
+  {CT_VOICE, 2}, {nA7|CT_LEGATO, 4}, {nD8, 6}, {CT_REST, 10},
+  {nA7|CT_LEGATO, 4}, {nD8, 6},
+  {CT_END, 0}, // 21 Bird chirp (~0.3 s)
 };
 
 uint16_t chimeModeStart(byte target) {
@@ -782,10 +807,6 @@ void playChimeSound(byte target) {     // блокирующее звучани�
   buzzerOff();
 }
 
-void playRandomChime() {
-  playChimePreview(randomChime());
-}
-
 uint8_t randomChime() {
   uint8_t r;
   do {
@@ -799,7 +820,6 @@ uint8_t randomChime() {
 #else
 void playChimeSound(byte target) { (void)target; }
 void playChimePreview(byte target) { (void)target; }
-void playRandomChime() {}
 #endif
 
 void touchBeep() {
@@ -1157,7 +1177,7 @@ void modesTick() {
   if (pressed && mode >= 240) menuActivity = millis();
   if (mode >= 240 && button.isHold()) menuActivity = millis();   // не считаем удержание простоем
 
-  boolean changeFlag = false;
+  byte changeFlag = 0;            // 1 = полная перерисовка, 2 = только строка значения
 
   if (button.isSingle()) {    // одинарное нажатие: меняем значение / пункт меню
     if (mode == 251) {        // отмена калибровки CO2
@@ -1175,7 +1195,7 @@ void modesTick() {
         drawAlarmFields();              // перерисовываем только строку полей, без мерцания
       } else {
         editApply(1);
-        changeFlag = true;
+        changeFlag = 2;                 // полная перерисовка съела бы короткие ноты превью
       }
     } else if (mode >= 252) {
       if (mode == 252) {
@@ -1236,7 +1256,7 @@ void modesTick() {
         }
       } else {
         editApply(-1);
-        changeFlag = true;
+        changeFlag = 2;                 // полная перерисовка съела бы короткие ноты превью
       }
     } else if (mode == 252 || mode == 254) {
       returnToMenu();
@@ -1301,7 +1321,7 @@ void modesTick() {
 #endif
 
   if (changeFlag) {
-    if (mode >= 240) {
+    if (mode >= 240 && changeFlag != 2) {
       lcd.clear();
       lcd.setCursor(0, 0);
     }
@@ -1309,7 +1329,7 @@ void modesTick() {
     else if (mode == 251) drawCalibrationConfirm();
     else if (mode == 252) drawIndicatorMode();
     else if (mode == 254) drawBrightness(LED_BRIGHT);
-    else if (mode == 240) drawEdit();
+    else if (mode == 240) { if (changeFlag != 2) drawEdit(); }
     else if (mode == 0) {
       lcd.clear();
       loadClock();
