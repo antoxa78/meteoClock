@@ -27,7 +27,102 @@
   - Возвращаем RESET_CLOCK 0 и прошиваемся ещё раз
 */
 
-/* Версия 2.27 (короткие Hatikvah и Подмосковные вечера)
+/* Версия 2.34 (настройка MH-Z19 и превью Chime)
+  - Команды отключения ABC и диапазона 5000 ppm проверяются по ответу
+    датчика и повторяются после удачного чтения: холодный старт больше не
+    оставляет автоматическую калибровку включённой, показания не занижаются
+  - Если показания уже занижены, это останавливает дрейф, но не поднимает
+    шкалу: нужна калибровка нуля в воздухе около 400 ppm
+  - Превью в редакторе Chime больше не блокирует кнопку: 1x/2x сразу
+    переключают на следующий/предыдущий сигнал, не дожидаясь конца мелодии
+  - Первый шаг превью запускается сразу, до перерисовки меню: короткие
+    сигналы больше не теряют первую ноту (Double beep 22 снова из двух бипов)
+  - Остальное как в v2.33; EEPROM остаётся версией 15
+  - Flash 30 638 байт (99%), RAM 918 (для 2004), свободно 82 байта
+    Для 1602 — 28 666 байт, RAM 886
+    RESET_CLOCK 1 — 29 044 байта, RAM 892
+    START_BIG_CLOCK 0 — 30 708 байт, RAM 918 (свободно 12 байт)
+    LED_MODE 1 — 30 688 байт; BUZZER_BRIDGE 1 — 30 674 байта
+
+  Версия 2.33 (исправления и упрощение главного экрана)
+  - Удалён крупный экран давления (экономия 142 байта на 2004, 82 на 1602):
+    давление остаётся в мелкой строке, статистике и LED Mode
+  - Исправлена крупная температура 0..9.9 (без ведущего нуля) и
+    отрицательные -0.1..-9.9 (снова с минусом)
+  - Первый clockTick запускается через 500 мс после setup, без лишней секунды
+  - При ошибке BME280 T/H/P заменяются на --.-/---, статистика показывает
+    прочерки, последние удачные значения не остаются на экране
+  - Проверка календарной даты при установке времени с ПК (29 февраля и т.п.)
+  - SET TIME при отсутствии RTC; RTClib не читает неинициализированный
+    буфер при сбое I2C; LiquidCrystal_I2C проверяет row >= _numlines
+  - На 1602 метка mmHg помещается целиком (x=1)
+  - Повторяющиеся строки вынесены в общие PROGMEM-метки; LED_MODE 1 и
+    BUZZER_BRIDGE 1 снова собираются
+  - EEPROM остаётся версией 15: формат настроек не менялся
+  - Flash 30 620 байт (99%), RAM 917 (для 2004), свободно 100 байт
+    Для 1602 — 28 672 байта, RAM 885
+    RESET_CLOCK 1 — 29 042 байта, RAM 891
+    START_BIG_CLOCK 0 — 30 688 байт, RAM 917
+    LED_MODE 1 — 30 670 байт; BUZZER_BRIDGE 1 — 30 656 байт
+
+  Версия 2.32 (сигнал Double beep)
+  - Добавлен сигнал 22 Double beep (~0,24 с): два коротких тона B7 с паузой;
+    Random теперь 23, всего 23 сигнала 0..22
+  - EEPROM-версия 15: Random из v2.31 (22) переводится в 23, сигналы 0..21
+    читаются как есть; Random из v2.30 (23) больше не сдвигается в 22
+  - Убраны необязательные CT_VOICE 0 в начале пяти мелодий: seqStart и так
+    начинает с нулевого спада, звучание не изменилось
+  - Упрощены drawClock и drawPPM без изменения вывода, чтобы новый сигнал
+    поместился в 30 720 байт
+  - Flash 30 718 байт (99%), RAM 917 (для 2004), свободно 2 байта
+    Для 1602 — 28 568 байта, RAM 885
+    RESET_CLOCK 1 — 29 146 байт, RAM 891
+
+  Версия 2.31 (набор сигналов)
+  - Удалён сигнал 21 Marimba rise; Ta-da стал 21, Random теперь 22
+  - EEPROM-версия 14: сигналы 0..20 читаются как есть, Ta-da 22 -> 21,
+    Random 23 -> 22, удалённый 21 откатывается на 20 (Sonar ping)
+  - Sonar ping сокращён до ~0,8 с; из старого модема убрана одна
+    неразличимая нота 2 мс — это сохранило 2 байта запаса flash
+  - Flash 30 718 байт (99%), RAM 917 (для 2004), свободно 2 байта
+    Для 1602 — 28 572 байта, RAM 885
+    RESET_CLOCK 1 — 29 148 байт, RAM 891
+
+  Версия 2.30 (короткие сигналы)
+  - Добавлены короткие сигналы 20 Sonar ping (~0,9 с), 21 Marimba rise
+    (~0,7 с) и 22 Ta-da (~0,7 с); Random теперь 23
+  - EEPROM-версия 13: сохранённый Random из v2.29 (20) переводится в 23,
+    остальные выбранные сигналы читаются как есть
+  - Flash 30 718 байт (99%), RAM 917 (для 2004), свободно 2 байта
+    Для 1602 — 28 570 байт, RAM 885
+    RESET_CLOCK 1 — 29 128 байт, RAM 891
+
+  Версия 2.29 (набор сигналов)
+  - Удалены сигналы 4 (rising run), 7 (double strike) и 10 (Westminster short)
+  - Оставшиеся сигналы перенумерованы 0..19, Random = 20
+  - Wedding March (теперь 16) удлинён с ~5,0 до ~7,8 с: после главной темы
+    добавлена восходящая фраза из той же мелодии
+  - EEPROM-версия 12: при смене нумерации сохранённый сигнал сбрасывается
+    на 0, режим Random сохраняется
+  - Flash 30 676 байт (99%), RAM 917 (для 2004), свободно 44 байта
+    Для 1602 — 28 530 байт, RAM 885
+    RESET_CLOCK 1 — 29 122 байта, RAM 891
+
+  Версия 2.28 (исправление CO2)
+  - Датчику MH-Z19 при старте явно задаётся диапазон 5000 ppm: раньше
+    датчик мог остаться в диапазоне 2000 ppm и «замирал» на 2000
+  - Верхняя граница достоверного CO2 поднята с 4000 до 5000 ppm; значения
+    4000–5000 больше не заменяются прочерками
+  - Приём UART синхронизируется перед каждым запросом: частично принятый
+    пакет больше не сдвигает все последующие ответы и не «замораживает»
+    показания CO2 до перезагрузки
+  - Таймаут ответа MH-Z19 снижен до 200 мс, чтобы сбой датчика не
+    останавливал обновление экрана на секунды
+  - Flash 30 676 байт (99%), RAM 917 (для 2004), свободно 44 байта
+    Для 1602 — 28 528 байт, RAM 885
+    RESET_CLOCK 1 — 29 108 байт, RAM 891
+
+  Версия 2.27 (короткие Hatikvah и Подмосковные вечера)
   - Hatikvah (21) укорочена до ~11,7 с: оставлена первая фраза вступления
   - Подмосковные вечера (22) укорочены до ~12,8 с: оставлена начальная
     7-тактная фраза
@@ -282,7 +377,7 @@
 */
 
 // ------------------------- НАСТРОЙКИ --------------------
-#define RESET_CLOCK 0     // 1 помещается (~29.8 КБ), но после установки времени верните 0
+#define RESET_CLOCK 0     // 1 помещается (29 042 байта), но после установки времени верните 0
 #define SENS_TIME 10000   // время обновления показаний сенсоров на экране, миллисекунд
 #define LED_MODE 0        // тип RGB светодиода: 0 - главный катод, 1 - главный анод
 #define START_BIG_CLOCK 1 // после включения/перезагрузки показывать часы крупными цифрами
@@ -335,6 +430,7 @@ byte LED_BRIGHT = 10;         // при отсутствии сохранени�
 #define normCO2 800       // и выше - желтый
 #define maxCO2 1200       // и выше - красный
 #define blinkLEDCO2 1500  // Значение СО2, при превышении которого будет мигать индикатор
+#define CO2_MAX_PPM 5000  // верхняя граница диапазона MH-Z19; выше - перегрузка датчика
 #define CO2_WARN_LEVEL maxCO2      // критический уровень CO2 для предупреждающего писка
 #define CO2_WARN_PERIOD_MS 120000UL // период предупреждения, мс
 #define CO2_WARN_BEEPS 3           // сколько писков подряд
@@ -373,7 +469,7 @@ byte LEDType = 0;         //  при отсутствии сохранения �
 #define EE_VERSION 21
 #define EE_CHIME_SOUND 22     // выбранный вариант почасового сигнала (0..22; 23 = Random)
 #define EE_MAGIC_VALUE 124
-#define EE_VERSION_VALUE 11
+#define EE_VERSION_VALUE 15
 #define FLAG_ALARM 1
 #define FLAG_CHIME 2
 #define FLAG_NO_CO2_BEEP 4    // bit2: предупреждающий писк CO2 отключён
@@ -463,8 +559,7 @@ byte mode0scr = 0;
   0 - Крупно время
   1 - Крупно содержание СО2
   2 - Крупно температура
-  3 - Крупно давление
-  4 - Крупно влажность
+  4 - Крупно влажность (3 — удалённый экран давления)
   7 - Суточные min/max (2004: все; 1602: T/H)
   8 - Суточные min/max P/CO2 (только 1602)
 */
@@ -476,6 +571,7 @@ byte dispHum;
 int dispPres;
 int dispCO2 = -1;
 boolean co2Gate = true;              // true = показывать "---" (прогрев/ошибка/перегрузка)
+boolean co2CfgOk = false;            // ABC выключен и диапазон 5000 ppm подтверждены датчиком
 #define CO2_WARMUP_MS 300000UL       // 5 минут прогрева после включения
 
 // computed weather values
@@ -578,6 +674,21 @@ static const uint8_t dig2[11][6] PROGMEM = {
   {32, 32, 32, 32, 32, 32},
 };
 
+// Общие метки: одинаковые строки хранятся в PROGMEM один раз (экономия flash).
+static const char ppmStr[] PROGMEM = "ppm";
+static const char ppmSpaceStr[] PROGMEM = " ppm";
+static const char mmhgSpaceStr[] PROGMEM = " mmHg";
+static const char editStr[] PROGMEM = "EDIT";
+static const char dashStr[] PROGMEM = "---";
+static const char badTempStr[] PROGMEM = "--.-";
+static const char offStr[] PROGMEM = "OFF";
+static const char onStr[] PROGMEM = "ON";
+static const char tSpaceStr[] PROGMEM = "T ";
+static const char hSpaceStr[] PROGMEM = "H ";
+static const char pSpaceStr[] PROGMEM = "P ";
+static const char cSpaceStr[] PROGMEM = "C ";
+static const char blank5Str[] PROGMEM = "     ";
+
 void drawDig(byte dig, byte x, byte y) {        // рисуем цифры (с)НР ---------------------------------------
   if (dig > 10) return;
   byte rows;
@@ -599,7 +710,7 @@ void drawDig(byte dig, byte x, byte y) {        // рисуем цифры (с)�
 void drawPPM(int dispCO2, byte x, byte y) {     // Уровень СО2 крупно на главном экране (с)НР ----------------------------
   if (co2Gate) {
     lcd.setCursor(x, y);
-    lcd.print(F("---"));
+    lcd.print((const __FlashStringHelper *)dashStr);
     for (byte i = 4; i < 16; i += 4) drawDig(10, x + i, y);
 #if (DISPLAY_TYPE == 0)
     lcd.setCursor(15, 0);
@@ -607,8 +718,7 @@ void drawPPM(int dispCO2, byte x, byte y) {     // Уровень СО2 круп
 #endif
     return;
   }
-  if (dispCO2 / 1000 == 0) drawDig(10, x, y);
-  else drawDig(dispCO2 / 1000, x, y);
+  drawDig(dispCO2 < 1000 ? 10 : dispCO2 / 1000, x, y);
   drawDig((dispCO2 % 1000) / 100, x + 4, y);
   drawDig((dispCO2 % 100) / 10, x + 8, y);
   drawDig(dispCO2 % 10 , x + 12, y);
@@ -618,19 +728,11 @@ void drawPPM(int dispCO2, byte x, byte y) {     // Уровень СО2 круп
 #endif
 }
 
-void drawPres(int dispPres, byte x, byte y) {   // Давление крупно на главном экране (с)НР ----------------------------
-  drawDig(dispPres / 100, x , y);
-  drawDig((dispPres / 10) % 10, x + 4, y);
-  drawDig(dispPres % 10 , x + 8, y);
-  lcd.setCursor(x + 11, 1);
-  if (bigDig && DISPLAY_TYPE == 1) lcd.setCursor(x + 11, 3);
-  lcd.print(F("mmHg"));
-}
-
 void drawTemp(float dispTemp, byte x, byte y) { // Температура крупно на главном экране (с)НР ----------------------------
   if (isnan(dispTemp) || dispTemp > 900 || dispTemp < -900) {
+    for (byte i = 0; i < 16; i += 4) drawDig(10, x + i, y);  // стереть старые крупные цифры
     lcd.setCursor(x, y);
-    lcd.print(F("--.-"));
+    lcd.print((const __FlashStringHelper *)badTempStr);
     return;
   }
   boolean neg = (dispTemp < 0);
@@ -642,7 +744,7 @@ void drawTemp(float dispTemp, byte x, byte y) { // Температура кру
     lcd.write(2);               // крупный минус (штрих 5x3)
   }
   byte shift = (neg && dispTemp >= 10) ? 1 : 0;
-  if (dispTemp / 10 == 0) {
+  if (int(dispTemp) < 10) {
     if (!neg) drawDig(10, x, y);
     drawDig(int(dispTemp) % 10, x + 4, y);
   } else {
@@ -669,6 +771,12 @@ void drawTemp(float dispTemp, byte x, byte y) { // Температура кру
 }
 
 void drawHum(int dispHum, byte x, byte y) {   // Влажность крупно на главном экране (с)НР ----------------------------
+  if (dispHum > 100) {                        // датчик недоступен
+    for (byte i = 0; i < 12; i += 4) drawDig(10, x + i, y);
+    lcd.setCursor(x, y);
+    lcd.print((const __FlashStringHelper *)dashStr);
+    return;
+  }
   drawDig(dispHum >= 100 ? 1 : 10, x, y);
   drawDig(dispHum >= 10 ? (dispHum / 10) % 10 : 10, x + 4, y);
   drawDig(int(dispHum) % 10, x + 8, y);
@@ -688,8 +796,7 @@ void drawHum(int dispHum, byte x, byte y) {   // Влажность крупно
 
 void drawClock(byte hours, byte minutes, byte x, byte y) {    // рисуем время крупными цифрами -------------------------------------------
   if (hours > 23 || minutes > 59) return;
-  if (hours / 10 == 0) drawDig(10, x, y);
-  else drawDig(hours / 10, x, y);
+  drawDig(hours / 10 == 0 ? 10 : hours / 10, x, y);
   drawDig(hours % 10, x + 4, y);
   // тут должны быть точки. Отдельной функцией
   drawDig(minutes / 10, x + 8, y);
@@ -703,8 +810,8 @@ void drawData() {                     // выводим дату ---------------
   if (mode0scr >= 7) return;          // экраны статистики занимают весь дисплей
   if (!bigDig) {              // если 4-х строчные цифры, то дату, день недели (и секунды) не пишем - некуда (с)НР
     if (!timeValid) {         // после потери питания RTC дата недостоверна
-      lcd.setCursor(15, 0); lcd.print(F("     "));
-      lcd.setCursor(15, 1); lcd.print(F("     "));
+      lcd.setCursor(15, 0); lcd.print((const __FlashStringHelper *)blank5Str);
+      lcd.setCursor(15, 1); lcd.print((const __FlashStringHelper *)blank5Str);
       return;
     }
     lcd.setCursor(15, 0);
@@ -749,7 +856,7 @@ void printTempField(float t, byte width) { // температура с одни
   if (isnan(t) || t > 900 || t < -900) {
     byte n = 4;                            // "--.-"
     while (n < width) { lcd.print(' '); n++; }
-    lcd.print(F("--.-"));
+    lcd.print((const __FlashStringHelper *)badTempStr);
     return;
   }
   boolean neg = (t < 0);
@@ -808,9 +915,11 @@ void setLEDcolor(byte color) {                    // цвет индикатор
   analogWrite(LED_B, step * ((color & 48) >> 4));
 #else
   // главный анод: 0 - полная яркость, 255 - выключен (с)НР
-  analogWrite(LED_R, LED_ON + (255 - LED_ON) * (3 - (color & 3)) / 3);
-  analogWrite(LED_G, LED_ON + (255 - LED_ON) * (3 - ((color & 12) >> 2)) / 3);
-  analogWrite(LED_B, LED_ON + (255 - LED_ON) * (3 - ((color & 48) >> 4)) / 3);
+  // Шаг считается один раз: это заметно меньше кода, чем три деления на 3.
+  byte step = (255 - LED_ON) / 3;
+  analogWrite(LED_R, 255 - step * (color & 3));
+  analogWrite(LED_G, 255 - step * ((color & 12) >> 2));
+  analogWrite(LED_B, 255 - step * ((color & 48) >> 4));
 #endif
 }
 
@@ -888,6 +997,10 @@ boolean setTimeSerial(char* str) {     // разбор команды устан
   uint8_t mi = (p[14] - '0') * 10 + (p[15] - '0');
   uint8_t s = (p[17] - '0') * 10 + (p[18] - '0');
   if (y < 2000 || y > 2099 || mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 59) return false;
+  // Для 2000..2099 високосный год — тот, что делится на 4 (2100 вне диапазона).
+  if (mo == 2) {
+    if (d > 28 + !(y & 3)) return false;
+  } else if ((mo == 4 || mo == 6 || mo == 9 || mo == 11) && d > 30) return false;
   rtc.adjust(DateTime(y, mo, d, h, mi, s));
   now = rtc.now();
   secs = now.second();
@@ -924,7 +1037,7 @@ void setup() {
   Serial.println(F("READY"));           // можно присылать время: setup его ждёт
 #endif
 
-  rtc.begin();
+  boolean rtcOk = rtc.begin();
   if (RESET_CLOCK) {                    // ждём точное время с ПК до 10 сек, иначе ставим время компиляции (с)НР
     char buf[24];
     unsigned long t = millis();
@@ -936,8 +1049,8 @@ void setup() {
       }
     }
     if (!got) rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
-  } else if (rtc.lostPower()) {
-    // Батарейка RTC разрядилась или модуль долго был без питания.
+  } else if (!rtcOk || rtc.lostPower()) {
+    // RTC не отвечает или батарейка разрядилась / модуль долго был без питания.
     // Не подставляем время компиляции: оно вводит в заблуждение.
     // Показываем SET TIME, пока время не придёт с ПК через set_time.sh.
     timeValid = false;
@@ -970,9 +1083,9 @@ void setup() {
   lcd.clear();
   lcdReady = true;
 #if (DISPLAY_TYPE == 1)
-  lcd.setCursor(2, 1); lcd.print(F("MeteoClock 2.27"));
+  lcd.setCursor(2, 1); lcd.print(F("MeteoClock 2.34"));
 #else
-  lcd.setCursor(0, 0); lcd.print(F("v2.27"));
+  lcd.setCursor(0, 0); lcd.print(F("v2.34"));
 #endif
   setLED();                           // применить сохранённую яркость
 #if (RESET_CLOCK == 0)
@@ -993,8 +1106,9 @@ void setup() {
   lcd.print(F("MHZ-19... "));
   Serial.print(F("MHZ-19... "));
   co2Serial.begin(9600);
+  co2Serial.setTimeout(200);          // не ждать ответ датчика секундами
   mhz19.begin(&co2Serial);
-  mhz19.disableAutoBaseCalibration();
+  // ABC и диапазон 5000 ppm выставляются в readSensors() после ответа датчика
   int co2ppm = mhz19.getCarbonDioxide();
   delay(500);
   co2ppm = mhz19.getCarbonDioxide();
@@ -1058,8 +1172,9 @@ void setup() {
 
 #if (CO2_SENSOR == 1)
   co2Serial.begin(9600);
+  co2Serial.setTimeout(200);          // не ждать ответ датчика секундами
   mhz19.begin(&co2Serial);
-  mhz19.disableAutoBaseCalibration();
+  // ABC и диапазон 5000 ppm выставляются в readSensors() после ответа датчика
 #endif
   // rtc.begin() уже вызван выше — повторный вызов не нужен
   bme.begin(BME280_ADDR, &Wire);
@@ -1094,6 +1209,7 @@ void setup() {
   if (DISPLAY_TYPE == 1) drawData();
   loadClock();
   drawSensors();
+  clockTimerD = millis();             // первый clockTick — через 500 мс, а не сразу
 
   Serial.println(F("READY"));           // инициализация завершена, можно присылать время
 }

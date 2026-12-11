@@ -3,6 +3,7 @@
 #include <avr/pgmspace.h>
 
 void playChimeSound(byte target);
+void playChimePreview(byte target);
 #if (RESET_CLOCK == 0)
 uint8_t randomChime();
 #endif
@@ -140,15 +141,19 @@ void loadSettings() {
   // Поля, совместимые с v1.9. Последний экран читаем только при START_BIG_CLOCK 0.
   byte v;
 #if (START_BIG_CLOCK == 0)
+  // Таблица допустимых главных экранов: 3 (давление) удалён, 5/6 -> 7,
+  // 8-й экран только на 1602, экран CO2 только при наличии датчика.
+#if (DISPLAY_TYPE == 1) && (CO2_SENSOR == 0)
+  static const uint8_t screenMap[9] PROGMEM = {0, 2, 2, 4, 4, 7, 7, 7, 7};
+#elif (DISPLAY_TYPE == 1)
+  static const uint8_t screenMap[9] PROGMEM = {0, 1, 2, 4, 4, 7, 7, 7, 7};
+#elif (CO2_SENSOR == 0)
+  static const uint8_t screenMap[9] PROGMEM = {0, 2, 2, 4, 4, 7, 7, 7, 8};
+#else
+  static const uint8_t screenMap[9] PROGMEM = {0, 1, 2, 4, 4, 7, 7, 7, 8};
+#endif
   v = EEPROM.read(EE_MODE0);
-  if (v <= 8) mode0scr = v;
-  if (mode0scr == 5 || mode0scr == 6) mode0scr = 7;  // старые экраны dew/heat
-#if (DISPLAY_TYPE == 1)
-  if (mode0scr == 8) mode0scr = 7;       // 8-й экран есть только на 1602
-#endif
-#if (CO2_SENSOR == 0)
-  if (mode0scr == 1) mode0scr = 2;
-#endif
+  if (v <= 8) mode0scr = pgm_read_byte(&screenMap[v]);
 
   bigDig = EEPROM.read(EE_BIGDIG) != 0;
 #endif
@@ -191,6 +196,8 @@ void loadSettings() {
     v = wasRandom ? CHIME_RANDOM : CHIME_SOUND_DEFAULT;
   }
   else if (ver == 12 && v == 20) v = CHIME_RANDOM;  // в v2.29 (ver 12) 20 = Random
+  else if (ver == 13 && v > 20 && v < CHIME_RANDOM) v--;  // в v2.30 удалён сигнал 21
+  else if (ver == 14 && v == CHIME_RANDOM - 1) v = CHIME_RANDOM;  // в v2.31 (ver 14) 22 = Random
   if (v <= CHIME_RANDOM) chimeSound = v;
 }
 
@@ -219,6 +226,11 @@ void printTwoDigits(int v) {
 
 void printDashes(byte width) {
   while (width--) lcd.print('-');
+}
+
+void printSensInt(int v, byte width) {   // целое показание BME или прочерки при ошибке
+  if (bmeOk) printValRight(v, width);
+  else printDashes(width);
 }
 
 void clearLine(byte row, byte width) {
@@ -299,43 +311,43 @@ void statsTick() {
 // разделитель "/" стоит в одной колонке (2004: поля по 5, 1602: P/CO2 по 4).
 void drawStatsAll() {
   lcd.setCursor(0, 0);
-  lcd.print(F("T "));
+  lcd.print((const __FlashStringHelper *)tSpaceStr);
   printStatTemp(statTempMin, 5, statTempOk); lcd.print('/');
   printStatTemp(statTempMax, 5, statTempOk); lcd.print(' '); lcd.write(223); lcd.print('C');
   lcd.setCursor(0, 1);
-  lcd.print(F("H "));
+  lcd.print((const __FlashStringHelper *)hSpaceStr);
   printStatInt(statHumMin, 5, statHumOk); lcd.print('/');
   printStatInt(statHumMax, 5, statHumOk); lcd.print(F(" %"));
   lcd.setCursor(0, 2);
-  lcd.print(F("P "));
+  lcd.print((const __FlashStringHelper *)pSpaceStr);
   printStatInt(statPresMin, 5, statPresOk); lcd.print('/');
-  printStatInt(statPresMax, 5, statPresOk); lcd.print(F(" mmHg"));
+  printStatInt(statPresMax, 5, statPresOk); lcd.print((const __FlashStringHelper *)mmhgSpaceStr);
   lcd.setCursor(0, 3);
-  lcd.print(F("C "));
+  lcd.print((const __FlashStringHelper *)cSpaceStr);
   printStatInt(statCO2Min, 5, statCO2Ok); lcd.print('/');
-  printStatInt(statCO2Max, 5, statCO2Ok); lcd.print(F(" ppm"));
+  printStatInt(statCO2Max, 5, statCO2Ok); lcd.print((const __FlashStringHelper *)ppmSpaceStr);
 }
 
 void drawStatsTH() {
   lcd.setCursor(0, 0);
-  lcd.print(F("T "));
+  lcd.print((const __FlashStringHelper *)tSpaceStr);
   printStatTemp(statTempMin, 5, statTempOk); lcd.print('/');
   printStatTemp(statTempMax, 5, statTempOk); lcd.write(223);
   lcd.setCursor(0, 1);
-  lcd.print(F("H "));
+  lcd.print((const __FlashStringHelper *)hSpaceStr);
   printStatInt(statHumMin, 5, statHumOk); lcd.print('/');
   printStatInt(statHumMax, 5, statHumOk); lcd.print(F(" %"));
 }
 
 void drawStatsPC() {
   lcd.setCursor(0, 0);
-  lcd.print(F("P "));
+  lcd.print((const __FlashStringHelper *)pSpaceStr);
   printStatInt(statPresMin, 4, statPresOk); lcd.print('/');
-  printStatInt(statPresMax, 4, statPresOk); lcd.print(F(" mmHg"));
+  printStatInt(statPresMax, 4, statPresOk); lcd.print((const __FlashStringHelper *)mmhgSpaceStr);
   lcd.setCursor(0, 1);
-  lcd.print(F("C "));
+  lcd.print((const __FlashStringHelper *)cSpaceStr);
   printStatInt(statCO2Min, 4, statCO2Ok); lcd.print('/');
-  printStatInt(statCO2Max, 4, statCO2Ok); lcd.print(F(" ppm"));
+  printStatInt(statCO2Max, 4, statCO2Ok); lcd.print((const __FlashStringHelper *)ppmSpaceStr);
 }
 
 void beginEdit(byte item) {
@@ -383,11 +395,11 @@ void editApply(int16_t delta) {
   chimeEnabled = (chimeSel > 0) ? 1 : 0;
   if (chimeEnabled) chimeSound = chimeSel - 1;
   else chimeActive = false;
-  drawEditValueLine();          // сначала показать номер, затем играть превью
+  drawEditValueLine();          // сначала показать номер, затем запустить неблокирующее превью
   if (!alarmActive) {
     if (chimeEnabled) {
       if (chimeSound == CHIME_RANDOM) playRandomChime();       // превью случайного варианта
-      else playChimeSound((byte)chimeSound);                  // превью выбранного варианта
+      else playChimePreview((byte)chimeSound);                 // превью выбранного варианта
     } else {
       buzzerOff();
     }
@@ -427,7 +439,7 @@ void printTime(int m) {
 }
 
 void printEditValue() {
-  if (!chimeEnabled) lcd.print(F("OFF"));
+  if (!chimeEnabled) lcd.print((const __FlashStringHelper *)offStr);
   else if (chimeSound >= CHIME_MODE_COUNT) lcd.print(F("Random"));
   else { lcd.print(F("Sound ")); lcd.print(chimeSound); }
 }
@@ -454,7 +466,7 @@ void drawAlarmFields() {
   alarmMark(0, '['); printTwoDigits(alarmEditH); alarmMark(0, ']');
   lcd.print(':');
   alarmMark(1, '['); printTwoDigits(alarmEditM); alarmMark(1, ']');
-  alarmMark(2, '['); lcd.print(alarmEnabled ? F("ON ") : F("OFF")); alarmMark(2, ']');
+  alarmMark(2, '['); lcd.print(alarmEnabled ? F("ON ") : (const __FlashStringHelper *)offStr); alarmMark(2, ']');
 }
 
 void drawAlarmHint() {                 // подсказка зависит от выбранного поля
@@ -486,7 +498,7 @@ void drawEdit() {
 #if (DISPLAY_TYPE == 1)
   printMenuItemName();
   lcd.setCursor(16, 0);
-  lcd.print(F("EDIT"));
+  lcd.print((const __FlashStringHelper *)editStr);
   drawEditValueLine();
   lcd.setCursor(0, 3);
   lcd.print(F("1x+ 2x- hold=OK"));
@@ -506,7 +518,7 @@ void printMenuItemValue() {
     case 1:
       printTime(alarmHour * 60 + alarmMin);
       lcd.print(' ');
-      lcd.print(alarmEnabled ? F("ON") : F("OFF"));
+      lcd.print(alarmEnabled ? (const __FlashStringHelper *)onStr : (const __FlashStringHelper *)offStr);
       break;
     case 2: printEditValue(); break;
     case 3: lcd.print(F("save EEPROM")); break;
@@ -596,17 +608,17 @@ static const ChimeStep chimePatterns[] PROGMEM = {
   {CT_VOICE, 8}, {nA7, 30}, {nF7, 60}, {CT_END, 0}, // 0 low doorbell
   {CT_VOICE, 6}, {nD7, 24}, {nD7, 8}, {nE7, 32}, {nD7, 32}, {nG7, 32}, {nFs7, 64}, {nD7, 24}, {nD7, 8}, {nE7, 32}, {nD7, 32}, {nA7, 32}, {nG7, 64}, {nD7, 24}, {nD7, 8}, {nD8, 32}, {nB7, 32}, {nG7, 32}, {nFs7, 32}, {nE7, 64}, {nC8, 24}, {nC8, 8}, {nB7, 32}, {nG7, 32}, {nA7, 32}, {nG7, 80}, {CT_END, 0}, // 1 Happy Birthday
   {CT_VOICE, 4}, {nAs6, 25}, {nAs6, 25}, {nAs6, 50}, {nAs6, 25}, {nAs6, 25}, {nAs6, 50}, {nAs6, 25}, {nCs7, 25}, {nFs7, 38}, {nGs7, 12}, {nAs7, 100}, {nB7, 25}, {nB7, 25}, {nB7, 38}, {nB7, 12}, {nB7, 25}, {nAs7, 25}, {nAs7, 25}, {nAs7, 12}, {nAs7, 12}, {nAs7, 25}, {nGs7, 25}, {nGs7, 25}, {nAs7, 25}, {nGs7, 50}, {nCs7, 50}, {CT_END, 0}, // 2 Jingle Bells
-  {nE6|CT_LEGATO, 20}, {nC7|CT_LEGATO, 20}, {nE6|CT_LEGATO, 20}, {nC7|CT_LEGATO, 20}, {nE6|CT_LEGATO, 20}, {nC7|CT_LEGATO, 20}, {nE6|CT_LEGATO, 20}, {nC7|CT_LEGATO, 30}, {CT_REST, 5}, {nCs7|CT_LEGATO, 12}, {nFs6|CT_LEGATO, 12}, {nD7|CT_LEGATO, 12}, {nB5|CT_LEGATO, 12}, {nCs7|CT_LEGATO, 9}, {nFs6|CT_LEGATO, 9}, {nD7|CT_LEGATO, 9}, {nB5|CT_LEGATO, 9}, {nAs7|CT_LEGATO, 7}, {nC7|CT_LEGATO, 7}, {nAs7|CT_LEGATO, 7}, {nC7|CT_LEGATO, 7}, {nCs7|CT_LEGATO, 5}, {nFs6|CT_LEGATO, 5}, {nD7|CT_LEGATO, 5}, {nB5|CT_LEGATO, 5}, {nAs7|CT_LEGATO, 4}, {nC7|CT_LEGATO, 4}, {nAs7|CT_LEGATO, 4}, {nC7|CT_LEGATO, 4}, {nCs7|CT_LEGATO, 3}, {nFs6|CT_LEGATO, 3}, {nD7|CT_LEGATO, 3}, {nB5|CT_LEGATO, 3}, {nAs7|CT_LEGATO, 2}, {nC7|CT_LEGATO, 2}, {nAs7|CT_LEGATO, 2}, {nC7|CT_LEGATO, 2}, {CT_REST, 5}, {nB5|CT_LEGATO, 25}, {CT_END, 0}, // 3 old modem sound (~3.7 s, beginning cut)
+  {nE6|CT_LEGATO, 20}, {nC7|CT_LEGATO, 20}, {nE6|CT_LEGATO, 20}, {nC7|CT_LEGATO, 20}, {nE6|CT_LEGATO, 20}, {nC7|CT_LEGATO, 20}, {nE6|CT_LEGATO, 20}, {nC7|CT_LEGATO, 30}, {CT_REST, 5}, {nCs7|CT_LEGATO, 12}, {nFs6|CT_LEGATO, 12}, {nD7|CT_LEGATO, 12}, {nB5|CT_LEGATO, 12}, {nCs7|CT_LEGATO, 9}, {nFs6|CT_LEGATO, 9}, {nD7|CT_LEGATO, 9}, {nB5|CT_LEGATO, 9}, {nAs7|CT_LEGATO, 7}, {nC7|CT_LEGATO, 7}, {nAs7|CT_LEGATO, 7}, {nC7|CT_LEGATO, 7}, {nCs7|CT_LEGATO, 5}, {nFs6|CT_LEGATO, 5}, {nD7|CT_LEGATO, 5}, {nB5|CT_LEGATO, 5}, {nAs7|CT_LEGATO, 4}, {nC7|CT_LEGATO, 4}, {nAs7|CT_LEGATO, 4}, {nC7|CT_LEGATO, 4}, {nCs7|CT_LEGATO, 3}, {nFs6|CT_LEGATO, 3}, {nD7|CT_LEGATO, 3}, {nB5|CT_LEGATO, 3}, {nAs7|CT_LEGATO, 2}, {nC7|CT_LEGATO, 2}, {nAs7|CT_LEGATO, 2}, {CT_REST, 5}, {nB5|CT_LEGATO, 25}, {CT_END, 0}, // 3 old modem sound (~3.7 s, beginning cut)
   {CT_VOICE, 4}, {nC7, 6}, {nC8, 6}, {nG6, 6}, {nG7, 6}, {nE7, 38}, {CT_END, 0}, // 4 wide leap
   {CT_VOICE, 8}, {nG7, 15}, {nE7, 15}, {nG7, 42}, {CT_END, 0}, // 5 ding-dong-ding
-  {CT_VOICE, 0}, {nD8, 15}, {nC8, 15}, {nE7, 30}, {nFs7, 30}, {nB7, 15}, {nA7, 15}, {nC7, 30}, {nD7, 30}, {nA7, 15}, {nG7, 15}, {nB6, 30}, {nD7, 30}, {nG7, 90}, {CT_END, 0}, // 6 Grande Valse (Nokia)
-  {CT_VOICE, 0}, {nC7, 13}, {nC7, 80}, {nB7, 10}, {nG7, 10}, {nA7, 10}, {nG7, 10}, {nE7, 10}, {nC7, 10}, {nG7, 10}, {nC7, 10}, {nF7, 10}, {nC7, 10}, {nE7, 10}, {nC7, 10}, {nD7, 10}, {nC7, 20}, {CT_END, 0}, // 7 Jumping (Nokia)
+  {nD8, 15}, {nC8, 15}, {nE7, 30}, {nFs7, 30}, {nB7, 15}, {nA7, 15}, {nC7, 30}, {nD7, 30}, {nA7, 15}, {nG7, 15}, {nB6, 30}, {nD7, 30}, {nG7, 90}, {CT_END, 0}, // 6 Grande Valse (Nokia)
+  {nC7, 13}, {nC7, 80}, {nB7, 10}, {nG7, 10}, {nA7, 10}, {nG7, 10}, {nE7, 10}, {nC7, 10}, {nG7, 10}, {nC7, 10}, {nF7, 10}, {nC7, 10}, {nE7, 10}, {nC7, 10}, {nD7, 10}, {nC7, 20}, {CT_END, 0}, // 7 Jumping (Nokia)
   {CT_VOICE, 10}, {nE7, 33}, {nGs7, 33}, {nFs7, 33}, {nB6, 56}, {nE7, 33}, {nFs7, 33}, {nGs7, 33}, {nE7, 56}, {nGs7, 33}, {nE7, 33}, {nFs7, 33}, {nB6, 56}, {nB6, 33}, {nFs7, 33}, {nGs7, 33}, {nE7, 100}, {CT_END, 0}, // 8 Westminster full (Big Ben)
-  {CT_VOICE, 0}, {nG7, 18}, {nE7, 34}, {CT_REST, 38}, {nG7, 18}, {nE7, 34}, {CT_REST, 38}, {nG7, 18}, {nE7, 34}, {CT_REST, 38}, {nG7, 18}, {nE7, 56}, {CT_END, 0}, // 9 Cuckoo
+  {nG7, 18}, {nE7, 34}, {CT_REST, 38}, {nG7, 18}, {nE7, 34}, {CT_REST, 38}, {nG7, 18}, {nE7, 34}, {CT_REST, 38}, {nG7, 18}, {nE7, 56}, {CT_END, 0}, // 9 Cuckoo
   {CT_VOICE, 12}, {nG7, 15}, {nG7, 15}, {nG7, 15}, {nDs7, 83}, {nF7, 15}, {nF7, 15}, {nF7, 15}, {nD7, 103}, {nG7, 15}, {nG7, 15}, {nG7, 15}, {nDs7, 83}, {nF7, 15}, {nF7, 15}, {nF7, 15}, {nD7, 190}, {CT_END, 0}, // 10 Beethoven 5th opening
-  {CT_VOICE, 0}, {nB6|CT_LEGATO, 10}, {CT_REST, 90}, {nB6|CT_LEGATO, 10}, {CT_REST, 90}, {nB6|CT_LEGATO, 10}, {CT_REST, 90}, {nB6|CT_LEGATO, 10}, {CT_REST, 90}, {nB6|CT_LEGATO, 10}, {CT_REST, 90}, {nB6|CT_LEGATO, 50}, {CT_END, 0}, // 11 Time signal (six pips)
+  {nB6|CT_LEGATO, 10}, {CT_REST, 90}, {nB6|CT_LEGATO, 10}, {CT_REST, 90}, {nB6|CT_LEGATO, 10}, {CT_REST, 90}, {nB6|CT_LEGATO, 10}, {CT_REST, 90}, {nB6|CT_LEGATO, 10}, {CT_REST, 90}, {nB6|CT_LEGATO, 50}, {CT_END, 0}, // 11 Time signal (six pips)
   {CT_VOICE, 4}, {nE7, 22}, {nCs7, 22}, {nE7, 22}, {nDs7, 22}, {nC8, 22}, {nCs7, 22}, {nB7, 22}, {nB7, 22}, {nB7, 48}, {nAs7, 22}, {nAs7, 22}, {nAs7, 48}, {nA7, 22}, {nA7, 22}, {nA7, 48}, {nGs7, 22}, {nCs7, 22}, {nA7, 22}, {nCs7, 22}, {nGs7, 45}, {CT_END, 0}, // 12 Sugar Plum Fairy
-  {CT_VOICE, 0}, {nA7|CT_LEGATO, 20}, {nFs7|CT_LEGATO, 20}, {nE7|CT_LEGATO, 20}, {nD7|CT_LEGATO, 20}, {nE7|CT_LEGATO, 20}, {nFs7, 36}, {CT_REST, 6}, {nA7|CT_LEGATO, 20}, {nFs7|CT_LEGATO, 20}, {nE7|CT_LEGATO, 20}, {nD7|CT_LEGATO, 20}, {nE7|CT_LEGATO, 20}, {nFs7|CT_LEGATO, 20}, {nE7|CT_LEGATO, 20}, {nFs7, 36}, {CT_REST, 6}, {nA7|CT_LEGATO, 20}, {nFs7|CT_LEGATO, 20}, {nA7|CT_LEGATO, 20}, {nB7|CT_LEGATO, 20}, {nFs7|CT_LEGATO, 20}, {nB7, 36}, {CT_REST, 6}, {nA7|CT_LEGATO, 20}, {nFs7|CT_LEGATO, 20}, {nE7|CT_LEGATO, 20}, {nD7, 50}, {CT_END, 0}, // 13 Morning Mood
+  {nA7|CT_LEGATO, 20}, {nFs7|CT_LEGATO, 20}, {nE7|CT_LEGATO, 20}, {nD7|CT_LEGATO, 20}, {nE7|CT_LEGATO, 20}, {nFs7, 36}, {CT_REST, 6}, {nA7|CT_LEGATO, 20}, {nFs7|CT_LEGATO, 20}, {nE7|CT_LEGATO, 20}, {nD7|CT_LEGATO, 20}, {nE7|CT_LEGATO, 20}, {nFs7|CT_LEGATO, 20}, {nE7|CT_LEGATO, 20}, {nFs7, 36}, {CT_REST, 6}, {nA7|CT_LEGATO, 20}, {nFs7|CT_LEGATO, 20}, {nA7|CT_LEGATO, 20}, {nB7|CT_LEGATO, 20}, {nFs7|CT_LEGATO, 20}, {nB7, 36}, {CT_REST, 6}, {nA7|CT_LEGATO, 20}, {nFs7|CT_LEGATO, 20}, {nE7|CT_LEGATO, 20}, {nD7, 50}, {CT_END, 0}, // 13 Morning Mood
   {CT_VOICE, 4}, {nDs7, 17}, {nD7, 17}, {nDs7, 17}, {nC7, 19}, {nDs7, 17}, {nD7, 17}, {nDs7, 17}, {nC7, 19}, {nG7, 17}, {nF7, 17}, {nG7, 17}, {nDs7, 19}, {nG7, 17}, {nF7, 17}, {nG7, 17}, {nDs7, 19}, {nC7, 17}, {nC7, 17}, {nC7, 17}, {nAs7, 17}, {nGs7, 17}, {nG7, 17}, {nG7, 17}, {nG7, 19}, {nF7, 17}, {nDs7, 17}, {nF7, 17}, {nF7, 17}, {nF7, 17}, {nG7, 17}, {nF7, 17}, {nC7, 30}, {CT_END, 0}, // 14 Carol of the Bells
   {CT_VOICE, 4},
   {nFs7, 35}, {nFs7|CT_LEGATO, 35}, {nG7|CT_LEGATO, 35}, {nA7, 35},
@@ -650,14 +662,13 @@ static const ChimeStep chimePatterns[] PROGMEM = {
   {nB7|CT_LEGATO, 91}, {nA7|CT_LEGATO, 46}, {nG7|CT_LEGATO, 46},
   {nFs7, 182}, {CT_END, 0}, // 19 Podmoskovnie Vechera (opening phrase)
   {CT_VOICE, 12},
-  {nC8|CT_LEGATO, 50}, {CT_REST, 8}, {nG7, 30},
+  {nC8, 50}, {nG7, 30},
   {CT_END, 0}, // 20 Sonar ping
-  {CT_VOICE, 4},
-  {nC7|CT_LEGATO, 10}, {nE7|CT_LEGATO, 10}, {nG7|CT_LEGATO, 10}, {nC8, 35},
-  {CT_END, 0}, // 21 Marimba rise
   {CT_VOICE, 8},
   {nC7|CT_LEGATO, 10}, {nG7|CT_LEGATO, 10}, {nC8, 50},
-  {CT_END, 0}, // 22 Ta-da
+  {CT_END, 0}, // 21 Ta-da
+  {nB7, 9}, {CT_REST, 6}, {nB7, 9},
+  {CT_END, 0}, // 22 Double beep (~0.24 s)
 };
 
 uint16_t chimeModeStart(byte target) {
@@ -762,17 +773,21 @@ boolean seqTick(unsigned long ms) {   // вызывать как можно ча
   return true;
 }
 
-void playChimeSound(byte target) {
+void playChimePreview(byte target) {   // неблокирующее превью: кнопка работает во время звука
   stopAlarm();
-  if (!startupLED) setLED();
+  seqStart(target, millis());
+  chimeActive = true;
+  seqTick(millis());                   // первый тик сразу: перерисовка меню не съест первую ноту
+}
+
+void playChimeSound(byte target) {     // блокирующее звучание при запуске
   seqStart(target, millis());
   while (seqTick(millis())) { }
   buzzerOff();
-  if (!startupLED) setLED();
 }
 
 void playRandomChime() {
-  playChimeSound(randomChime());
+  playChimePreview(randomChime());
 }
 
 uint8_t randomChime() {
@@ -787,6 +802,7 @@ uint8_t randomChime() {
 }
 #else
 void playChimeSound(byte target) { (void)target; }
+void playChimePreview(byte target) { (void)target; }
 void playRandomChime() {}
 #endif
 
@@ -957,12 +973,8 @@ void calibrateCo2() {                         // zero calibration CO2 with resul
   readSensors();                              // перед калибровкой берём свежее показание
   if (dispCO2 >= 350 && dispCO2 <= 500) {
     boolean ok = mhz19.calibrateToZeroPoint();
-#if (DISPLAY_TYPE == 1)
-    showMessage(ok ? F("Calibration Success") : F("Calibration Failed"),
-                ok ? 19 : 18);
-#else
+    // Короткое сообщение одинаково для 2004 и 1602: экономит flash под дату/ RTC-проверки.
     showMessage(ok ? F("Calib OK") : F("Calib ERR"), ok ? 8 : 9);
-#endif
   } else {
     showMessage(F("Need 400 ppm"), 12);
   }
@@ -976,10 +988,10 @@ void drawCurrentTHP() {
   printTemp(dispTemp);
   lcd.write(223);
   lcd.print(F(" H"));
-  lcd.print((int)dispHum);
+  printSensInt(dispHum, 3);
   lcd.print('%');
   lcd.print(F(" P"));
-  lcd.print(dispPres);
+  printSensInt(dispPres, 3);
 }
 
 #else
@@ -987,9 +999,9 @@ void drawCurrentCTH() {
   lcd.print('C');
   if (dispCO2 >= 0) printValRight(dispCO2, 4); else lcd.print(F(" ---"));
   lcd.print(F(" T"));
-  printValRight(tempInt(), 3);
+  printSensInt(tempInt(), 3);
   lcd.print(F(" H"));
-  printValRight(dispHum, 3);
+  printSensInt(dispHum, 3);
 }
 #endif
 
@@ -1002,7 +1014,7 @@ void drawCalibrationConfirm() {
   lcd.print(F("Now: "));
   if (dispCO2 >= 0) {
     lcd.print(dispCO2);
-    lcd.print(F(" ppm"));
+    lcd.print((const __FlashStringHelper *)ppmSpaceStr);
   } else {
     lcd.print(F("--- ppm"));
   }
@@ -1039,7 +1051,7 @@ void drawIndicatorMode() {
   lcd.print(co2BeepEnabled ? F("B:ON") : F("B:OFF"));
 #if (DISPLAY_TYPE == 1)
   lcd.setCursor(16, 0);
-  lcd.print(F("EDIT"));
+  lcd.print((const __FlashStringHelper *)editStr);
 #endif
   lcd.setCursor(2, 1);
   printSensorName();
@@ -1047,13 +1059,13 @@ void drawIndicatorMode() {
   lcd.setCursor(2, 2);                  // текущее значение (название датчика уже в строке выше)
   switch (LEDType) {
     case 0:
-      if (co2Gate) lcd.print(F("---"));
+      if (co2Gate) lcd.print((const __FlashStringHelper *)dashStr);
       else lcd.print(dispCO2);
-      lcd.print(F(" ppm"));
+      lcd.print((const __FlashStringHelper *)ppmSpaceStr);
       break;
-    case 1: lcd.print(dispHum); lcd.print('%'); break;
+    case 1: printSensInt(dispHum, 3); lcd.print('%'); break;
     case 2: printTemp(dispTemp); lcd.write(223); lcd.print('C'); break;
-    case 3: lcd.print(dispPres); lcd.print(F(" mmHg")); break;
+    case 3: printSensInt(dispPres, 3); lcd.print((const __FlashStringHelper *)mmhgSpaceStr); break;
   }
   lcd.setCursor(0, 3);
   lcd.print(F("1x chg 2x back H=bip"));
@@ -1065,7 +1077,7 @@ void drawBrightness(byte b) {
   lcd.print(F("LED Bright"));
 #if (DISPLAY_TYPE == 1)
   lcd.setCursor(16, 0);
-  lcd.print(F("EDIT"));
+  lcd.print((const __FlashStringHelper *)editStr);
   lcd.setCursor(2, 1);
   printBrightness(b);
   drawBrightnessBar(b, 2);
@@ -1083,6 +1095,7 @@ void nextMainScreen() {
 #if (CO2_SENSOR == 0)
   if (mode0scr == 1) mode0scr = 2;
 #endif
+  if (mode0scr == 3) mode0scr = 4;                    // экран крупного давления удалён
   if (mode0scr == 5 || mode0scr == 6) mode0scr = 7;   // dew/heat удалены
 #if (DISPLAY_TYPE == 1)
   if (mode0scr > 7) mode0scr = 0;
@@ -1324,11 +1337,21 @@ void readSensors() {
     if (hh > 100) hh = 100;
     dispHum = (byte)hh;
     dispPres = (int)(p * 0.00750062 + 0.5);
+  } else {
+    dispTemp = 999;                 // вне диапазона: показать недействительные данные
+    dispHum = 255;
+    dispPres = 0;
+    statTempOk = statHumOk = statPresOk = false;
   }
 
 #if (CO2_SENSOR == 1)
   dispCO2 = mhz19.getCarbonDioxide();
   if (dispCO2 < 0) dispCO2 = mhz19.getCarbonDioxide();   // повторный запрос при сбое UART (с)НР
+  // Выключить ABC и задать диапазон 5000 ppm. Команды могут не дойти при
+  // холодном старте, поэтому повторяем их после каждого удачного чтения.
+  if (!co2CfgOk && dispCO2 >= 0)
+    co2CfgOk = mhz19.disableAutoBaseCalibration() &
+               mhz19.setMeasuringRange(Mhz19MeasuringRange::Ppm_5000);
 #else
   dispCO2 = 0;
 #endif
@@ -1393,12 +1416,12 @@ void drawSensors() {
     if (mode0scr != 2) {
       lcd.setCursor(16, row++);
       lcd.print('T');
-      printValRight(tempInt(), 3);
+      printSensInt(tempInt(), 3);
     }
     if (mode0scr != 4) {
       lcd.setCursor(16, row++);
       lcd.print('H');
-      printValRight(dispHum, 3);
+      printSensInt(dispHum, 3);
     }
 #if (CO2_SENSOR == 1)
     if (mode0scr != 1) {
@@ -1407,7 +1430,7 @@ void drawSensors() {
         lcd.setCursor(15, row++);
         lcd.print(' ');
         lcd.print('C');
-        if (co2Gate) lcd.print(F("---"));
+        if (co2Gate) lcd.print((const __FlashStringHelper *)dashStr);
         else printValRight(dispCO2, 3);
       } else {
         // 4 цифры CO2 занимают разделитель, чтобы не потерять точность
@@ -1417,11 +1440,9 @@ void drawSensors() {
       }
     }
 #endif
-    if (mode0scr != 3) {
-      lcd.setCursor(16, row++);
-      lcd.print('P');
-      printValRight(dispPres, 3);
-    }
+    lcd.setCursor(16, row++);
+    lcd.print('P');
+    printSensInt(dispPres, 3);
 
     if (mode0scr == 0) {
       if (timeValid) drawClock(hrs, mins, 0, 0);
@@ -1429,7 +1450,7 @@ void drawSensors() {
     } else {
       if (mode0scr == 1) {
         lcd.setCursor(16, 3);                // ppm в колонке подписей T/H/P
-        lcd.print(F("ppm"));
+        lcd.print((const __FlashStringHelper *)ppmStr);
 #if (CO2_SENSOR == 1)
         drawPPM(dispCO2, 0, 0);
 #endif
@@ -1438,7 +1459,6 @@ void drawSensors() {
         if (timeValid) printTime(hrs * 60 + mins);
         else lcd.print(F("-:--"));
         if (mode0scr == 2) drawTemp(dispTemp, 0, 0);
-        else if (mode0scr == 3) drawPres(dispPres, 0, 0);
         else if (mode0scr == 4) drawHum(dispHum, 0, 0);
       }
     }
@@ -1457,7 +1477,7 @@ void drawSensors() {
   if (mode0scr != 4) {                        // Влажность ----------------------------
     lcd.setCursor(7, 2);
     lcd.print('H');
-    printValRight(dispHum, 3);
+    printSensInt(dispHum, 3);
     lcd.print('%');
   } else {
     drawHum(dispHum, 0, 0);
@@ -1468,22 +1488,18 @@ void drawSensors() {
     lcd.setCursor(12, 2);                    // пробел между % и ppm
     lcd.print(' ');
     if (co2Gate) lcd.print(F("---ppm"));
-    else { printValRight(dispCO2, dispCO2 >= 1000 ? 4 : 3); lcd.print(F("ppm")); }
+    else { printValRight(dispCO2, dispCO2 >= 1000 ? 4 : 3); lcd.print((const __FlashStringHelper *)ppmStr); }
   } else {
     drawPPM(dispCO2, 0, 0);
     lcd.setCursor(14, 2);
-    lcd.print(F("ppm"));
+    lcd.print((const __FlashStringHelper *)ppmStr);
   }
 #endif
 
-  if (mode0scr != 3) {                      // Давление ---------------------------
-    lcd.setCursor(0, 3);
-    lcd.print(F("P "));
-    printValRight(dispPres, 3);
-    lcd.print(F(" mmHg"));
-  } else {
-    drawPres(dispPres, 0, 0);
-  }
+  lcd.setCursor(0, 3);                      // Давление ---------------------------
+  lcd.print((const __FlashStringHelper *)pSpaceStr);
+  printSensInt(dispPres, 3);
+  lcd.print((const __FlashStringHelper *)mmhgSpaceStr);
 
   if (mode0scr == 0) {                      // время ----------------------------
     if (timeValid) drawClock(hrs, mins, 0, 0);
@@ -1506,12 +1522,12 @@ void drawSensors() {
     lcd.write(223);
     lcd.setCursor(8, 0);
     lcd.print('H');
-    printValRight(dispHum, 3);
+    printSensInt(dispHum, 3);
     lcd.print('%');
 
     lcd.setCursor(0, 1);
     lcd.print('P');
-    lcd.print(dispPres);
+    printSensInt(dispPres, 3);
     lcd.print(' ');
 #if (CO2_SENSOR == 1)
     lcd.print('C');
@@ -1534,9 +1550,6 @@ void drawSensors() {
         break;
       case 2:
         drawTemp(dispTemp, 1, 0);   // °C занимает колонки 14-15
-        break;
-      case 3:
-        drawPres(dispPres, 2, 0);
         break;
       case 4:
         drawHum(dispHum, 0, 0);
@@ -1610,7 +1623,7 @@ void clockTick() {
     if (dotFlag) setLEDcolor(48);   // синий
     else setLEDcolor(0);
   } else if (chimeActive) {
-    // цвет уже меняется на каждой ноте в tickBuzzer()/playChimeSound()
+    // цвет уже меняется на каждой ноте в tickBuzzer()/seqLoad()
   } else if ((((dispCO2 >= blinkLEDCO2) && LEDType == 0) || ((dispHum <= blinkLEDHum) && LEDType == 1) || ((dispTemp >= blinkLEDTemp) && LEDType == 2)) && !dotFlag) {
     setLEDcolor(0);                 // мигание индикатора при выходе за порог
   } else {
