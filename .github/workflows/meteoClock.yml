@@ -1,0 +1,40 @@
+name: meteoClock CI
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "firmware/**"
+      - "libraries/**"
+      - ".github/workflows/meteoClock.yml"
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install AVR core
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr
+
+      - name: Build latest meteoClock firmware
+        run: |
+          sketch=$(ls -d firmware/meteoClock_v* | sort -V | tail -n 1)
+          echo "Building $sketch"
+          arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328old --libraries libraries --output-dir build "$sketch"
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: meteoClock-firmware
+          path: build/*.hex
