@@ -2,7 +2,7 @@ name: meteoClock CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "master" ]
     paths:
       - "firmware/**"
       - "libraries/**"
